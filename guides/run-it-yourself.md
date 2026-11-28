@@ -87,6 +87,8 @@ Push a commit to `main` in any service repo. Its `build` workflow runs:
 5. a wait until the new revision is ready and serves all traffic (a revision that never becomes ready fails the run, and the old one keeps serving);
 6. for the orchestrator and proposals-api, a smoke check without a user token.
 
+The gate is a reusable workflow in your `evals` repo; it installs the service from the organization that pushed. The orchestrator's and data agent's `build.yml` call it with `uses: margin-copilot/evals/.github/workflows/gate.yml@main`, and GitHub doesn't evaluate expressions in `uses:`, so change `margin-copilot` there to your organization.
+
 A push to web's `main` tests, builds with the CSP's exact API hosts, deploys the site and checks it. From a laptop, the infra repo's `scripts/deploy-web.sh` does the same build and upload.
 
 ## 8. Check it

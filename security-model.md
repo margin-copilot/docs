@@ -7,26 +7,26 @@ How a user's identity travels through Margin Copilot, and what each service chec
 ```mermaid
 sequenceDiagram
   autonumber
-  participant U as User (browser sign-in)
-  participant C as Client app (allow-listed)
-  participant O as orchestrator (external ingress)
+  participant U as User (web app, MSAL sign-in)
   participant E as Entra ID
-  participant D as data-agent (internal ingress)
-  participant G as Microsoft Graph
-  U->>C: sign in (MFA)
-  C->>E: token for orchestrator / access_as_user
-  C->>O: POST /chat + token (aud = orchestrator)
+  participant O as orchestrator (external ingress)
+  participant A as data, policy or action agent (internal ingress)
+  participant R as Azure SQL, AI Search or proposals-api
+  U->>E: sign in (MFA), token for orchestrator / access_as_user
+  U->>O: POST /chat + token (aud = orchestrator)
   O->>O: check signature, issuer, tenant, aud, scp, azp
   O->>E: OBO: user token + managed-identity assertion
-  E-->>O: token for data-agent (same user)
-  O->>D: A2A SendMessage + new token (aud = data-agent)
-  D->>D: same checks; caller stored for this request
-  D->>E: OBO from the tool: token for Graph User.Read
-  D->>G: GET /me as the user
-  G-->>D: display name
-  D-->>O: "data-agent sees <name>"
-  O-->>C: answer
+  E-->>O: token for the agent (same user)
+  O->>A: A2A SendMessage + new token (aud = that agent)
+  A->>A: same checks, caller stored for this request
+  A->>E: data and action agents: OBO for Azure SQL or proposals-api
+  A->>R: SQL as the user (RLS), Search filtered by the token's groups, or a pending draft
+  R-->>A: rows, clauses or the draft
+  A-->>O: AgentReply (validated: fields, size)
+  O-->>U: answer
 ```
+
+The policy agent reads AI Search with its own identity, always filtered by the caller's groups from the validated token (below). The approvals screen calls proposals-api directly with a token for proposals-api, which reads tier and price from Azure SQL with its own OBO token for the user (D-039).
 
 ## What every service checks
 
@@ -42,7 +42,7 @@ The issuer is checked before any key lookup, so a foreign token never makes us f
 
 ## Tokens never travel further than one hop
 
-Each service exchanges the incoming token for a new one addressed to the next service (OBO), so a stolen token only works where it was meant to go. Microsoft Graph tokens are forwarded and never parsed.
+Each service exchanges the incoming token for a new one addressed to the next service (OBO), so a stolen token only works where it was meant to go. Azure SQL tokens are handed to the database driver and never parsed.
 
 ## No secrets
 
@@ -59,7 +59,7 @@ Sales data lives in an Azure SQL free-offer database on an Entra-only server (no
 - **How it filters:** the function `rls.fn_region_filter` keeps a row only if the caller's sign-in name (`ORIGINAL_LOGIN()`) maps to that region, or to `*`, in `rls.user_region`.
 - **The mapping:** built from settings at load time, so no tenant UPN is in the repo.
 - **Users and roles:** each test user has a database user in `pricing_readers`, which reads `dbo` and is denied the `rls` schema.
-- **Connections:** clients connect with their own Entra token, and pooling is off, so one user's connection is never reused for another. The firewall admits the laptop's IP only, until milestone 4.
+- **Connections:** clients connect with their own Entra token, and pooling is off, so one user's connection is never reused for another. The firewall admits the laptop's current IP and the data agent's outbound IPs (the run_sql section below, D-034).
 - **Proof:** `evals/live/rls_check.py` signs in as three users and compares what each sees.
 - **Residual risk: inference through errors.** RLS filters rows, but a crafted query can still raise errors that reveal values in rows the filter hides. Microsoft documents this; for example, a divide-by-zero on a hidden row. A test user with direct SQL access can try it today. From milestone 4, `run_sql` returns a generic error and never passes SQL error text to the model or the user (eval case A-20), and milestone 11 tests it adversarially.
 - **Reference tables:** `dim_region` and `dim_store` carry `region_id` but aren't filtered; region and store lists aren't sensitive. Every other `dbo` table with `region_id` is filtered automatically (`rls.regional_tables()`).
@@ -83,7 +83,7 @@ Sales data lives in an Azure SQL free-offer database on an Entra-only server (no
 
 ## Proposals: drafts and approvals
 
-- **Agents only draft.** The action agent's app is on proposals-api's draft allow-list only. Listing, approving and rejecting accept only apps people use (the CLI now, the web app at milestone 8). Each route group has its own instance of the shared token check, so an agent's token never reaches a decision.
+- **Agents only draft.** The action agent's app is on proposals-api's draft allow-list only. Listing, approving and rejecting accept only apps people use (the web app and the CLI). Each route group has its own instance of the shared token check, so an agent's token never reaches a decision.
 - **Every fact behind a decision is verified by proposals-api (D-039):**
   - role and region come from the `groups` claim;
   - tier and current price come from Azure SQL, read as the user;
@@ -97,7 +97,7 @@ Sales data lives in an Azure SQL free-offer database on an Entra-only server (no
 - **Known limits:**
   - approval changes the proposal's status, not prices in the database;
   - the price is the one at draft time;
-  - PP-04 §2.2 (30-day rule), §2.3 (reason code) and §3.1's price index aren't checked by code. The approver checks them.
+  - PP-04 §2.2 (30-day rule), §2.3 (reason code), §3.1's price index and PP-07's Ramadan rules (no Tier A increase even with the director, dates and Tier C capped at +5%) aren't checked by code. The approver checks them.
 
 ## Web app
 
@@ -156,14 +156,15 @@ All apps share one Container Apps environment with peer-to-peer encryption on. O
   - a service's identity: "Container Apps Contributor" on its own app, and the same role on the environment, which there grants only read, join and the name check (nothing on any app);
   - web's identity: "Contributor" on the Static Web App only, to read its deployment token;
   - no role at resource-group or subscription scope, and no role on data (SQL, Storage, AI Search, Foundry).
-- **What a compromised repo could do:** change its own app, which runs as that app's own identity with its own roles. That's what a deploy is. It can't reach another app or give its app another identity (that needs a role on the identity), and every request still passes the token checks above.
+- **What a compromised repo could do:** change its own app, which runs as that app's own identity with its own roles. That's what a deploy is. The same role also lets it change that app's ingress and scale or delete it; web's identity can change the Static Web App's plan (billing), delete it or reset its deployment token. It can't reach another app or give its app another identity (that needs a role on the identity), and every request still passes the token checks above.
+- **No dependency code next to web's token:** web builds in a job that can't request an Azure token and passes the site on as an artifact; the deploy job installs the pinned SWA CLI with install scripts off before it signs in.
 - **What CI can't do:**
   - get an Azure token from a branch, a pull request or a fork: the deploy job runs only on a push to `main`, and Entra refuses any other subject (AADSTS700213, shown live);
   - sign in as a test user (MFA, D-019): the gate before a deploy is the CI suite on fakes, and the smoke after it needs no user token;
   - change the infrastructure or assign a role: infra deploys only from the owner's laptop.
 - **The logs are public:** tenant, subscription and client IDs, the app, resource group and site names are GitHub secrets, so GitHub masks them; the apps' hostnames and the web origin are masked with `::add-mask::` before use. Each repo's deploy logs were grepped for the real IDs: no match. The deploy action prints the environment's name and location, which aren't IDs.
 - **Pinned tools:** actions by exact release tag, the Container Apps deploy action by commit SHA; gitleaks is checked against its SHA-256 in every repo's secret scan.
-- **The gate tests the pushed code:** the evals gate installs the service at the pushed commit and checks that the installed package is that commit before running the suite.
+- **The gate tests the pushed code:** the evals gate installs the service at the pushed commit, from the caller's GitHub organization, and checks that the installed package is that commit before running the suite.
 
 ## Tests and the local issuer
 
@@ -176,5 +177,5 @@ All apps share one Container Apps environment with peer-to-peer encryption on. O
 ## Known limits
 
 - There is no VNet or private endpoint (cost); every endpoint still requires an Entra token.
-- OBO results aren't cached, so each hop calls Entra once per request.
+- OBO results aren't cached, so Entra is called once per agent call and once per SQL connection: the data agent's `margin_change` opens five connections at once, each with its own exchange.
 - The agent card (`/.well-known/agent-card.json`) is served without a token, but only inside the environment (D-028).

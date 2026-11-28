@@ -90,12 +90,14 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Plan:** Starlette middleware validates the token and stores it in a request-scoped context variable; tools read it for the next OBO exchange. Proven in the milestone 1 spike before anything depends on it.
 - **Revisit if:** the spike fails or the beta API churns too much. Fallback: plain HTTPS with JSON contracts, one adapter per side.
 - **Update (milestone 1, 2026-11-16):** both sides use `a2a-sdk` 1.3.0 directly while there's no model in the loop. `agent-framework-a2a` joins in milestone 4, when the orchestrator becomes a MAF agent; its `A2AAgent` takes per-user auth through an `httpx.Auth` that reads the same context variable (checked 2026-11-16). The context-variable plan works because a2a-sdk 1.2.3 and later run the executor inside a copy of the request's context. Proven by in-process tests and the live check.
+- **Update (milestone 10, 2026-11-28):** `agent-framework-a2a` never joined. Every service still uses `a2a-sdk` 1.3.0 directly: the agents' A2A servers and the orchestrator's A2A client, which sends each call with a fresh OBO token. Agent Framework (`agent-framework-core`) runs the model calls and the agents' tools, not A2A.
 
 ### D-007 Entra OBO at every hop, caller allow-lists, no secrets
 - **Decision:** Each service has its own app registration and user-assigned managed identity. Each hop exchanges the incoming user token for one addressed to the next service (OBO). Each service checks signature, issuer, `aud`, `scp` and the calling app (`azp`) against an allow-list. The OBO client credential is a federated credential on the managed identity. GitHub Actions log in with OIDC. Key Vault holds only what can't be keyless (possibly the AI Search query key).
 - **Why:** The user's identity has to reach SQL three hops down so RLS applies. Container Apps authenticates apps to each other but doesn't authorize them, so authorization is ours.
 - **Rejected:** Forwarding the same token everywhere (replay risk, services accept tokens not meant for them); client secrets; secrets in the private repo.
 - **Known limitation:** no VNet or private endpoints (cost; AI Search Free can't). Every endpoint still requires an Entra token.
+- **Update (milestone 10, 2026-11-28):** nothing needed Key Vault, so none was created: AI Search accepted Entra tokens, and everything is keyless (managed identities, federated credentials, GitHub OIDC).
 
 ### D-008 `run_sql` over the Lakehouse SQL endpoint
 - **Decision:** PySpark writes Delta tables into a Fabric lakehouse. data-agent queries the lakehouse SQL analytics endpoint, kept in **delegated mode**, with the user's OBO token (`https://database.windows.net//user_impersonation`) through `mssql-python`. T-SQL security policies filter every table that has `region_id`.
@@ -103,6 +105,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Rejected:** Fabric Data Agent as the core (not on the trial; per-user OBO from Python is undocumented), now a stretch goal on F2 hours. Warehouse (extra copy step). User-identity mode (ignores T-SQL RLS).
 - **Watch:** switching the endpoint mode deletes SQL roles; deny managers SELECT on `rls.user_region`.
 - **Superseded in part (milestone 3, 2026-11-19):** the Fabric trial was refused for the new tenant, so the data lives in the Azure SQL Database free offer (D-031). The T-SQL RLS and per-user token design is unchanged. The Fabric lakehouse and the Fabric Data Agent move to milestone 12, with paid F2 hours.
+- **As built:** the data agent and proposals-api request `https://database.windows.net/.default`, which carries the `user_impersonation` grant on Azure SQL Database that infra's `entra-apps.sh` gives each of them.
 
 ### D-009 Policy search on AI Search Free
 - **Decision:** One search document per policy clause; hybrid + semantic query; filter `group_ids/any(...)` on the user's Entra groups from the token; `is_fixture eq false` in production.
@@ -126,6 +129,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 ### D-012 Approval rules
 - **Decision:** proposals-api decides who can approve: a manager can approve their own Tier B drafts up to +4% and Tier C up to +8%; the pricing director approves everything else and every Tier A change. Region and role come from the token.
 - **Why:** Mirrors PP-01 §2 and PP-04 §3; deterministic and testable.
+- **As built (D-039):** "their own" means their region's. Any manager of the draft's region may approve a manager-level draft, and the proposer isn't checked: a manager can approve a draft they proposed.
 
 ### D-013 Narrow scope
 - **Decision:** Pricing, margin, promotions and policies for Riad Market only. Out of scope: short decline, no tool calls. In scope but not allowed: "your access doesn't include that", enforced by RLS and the search filter. In scope but no data: "no data recorded". General concepts are answered only from our policies.
@@ -149,6 +153,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Why:** France Central has the cheapest F2 in the EU; Global model deployments; everything else on free tiers.
 - **Update (milestone 3):** the data lives in the Azure SQL Database free offer (D-031); Fabric appears only in milestone 12, on paid F2 hours.
 - **Update (milestone 8):** the Static Web App runs in East US 2: France Central doesn't offer the Free plan and West Europe refused new customers. It serves only the public static bundle; no user data is stored there (D-042).
+- **Update (milestone 10):** no Key Vault was created; everything is keyless (D-007).
 
 ### D-018 Web app
 - **Decision:** React + Vite + MSAL.js, two screens (chat, approvals), on Static Web Apps Free.
@@ -322,6 +327,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - Error vs no-error still leaks one bit per query (milestone 11).
   - Model answers drift between runs, so every milestone re-runs its live gate.
 - **Amended (latency fixes, D-044):** a third tested tool, `margin_change(before_start, before_end, after_start, after_end, region, category)` (both required: one category in one region, no store filter), answers "why did margin change" in one call: the figure for both periods, the products that moved most, and the supplier cost changes, promotions (depth and supplier funding) and price changes behind them, each computed by a parameterized query. It rejects periods that overlap or run backwards, and unknown regions or categories, with a reason the model can act on. A cost or price change dated the first day of the "before" period is left out: it's in force in both periods. The model is told the tool's scope: one call per region asked about, and a store's figures from `run_sql` (in the final review a store question got the North's figures as the store's). A rule asks the model to check once more (the product's key words, the whole month) before saying nothing is recorded. Code drops answer lines that start with `regions_asked` or `found_data`: the model sometimes wrote its reported facts into the answer too. Reasoning effort stays medium: at low, it twice said a recorded price change wasn't recorded and once computed a ratio wrong. Ramadan averages count the rows on record, `SUM(units) / COUNT(*)`, never calendar days: dividing 2026's units by 335 days, when the data ends on 31 Oct 2026, made every ratio 1.22 times too high in 4 of 10 live asks. That had passed the gate since milestone 5; the case now rejects it.
+  - **Note (2026-11-28):** the prompt's `SUM(units) / COUNT(*)` divides two whole numbers, the form the SQL guard rejects because T-SQL truncates it, so the model rewrites the query after the guard's reason: one extra round trip. `SUM(units) * 1.0 / COUNT(*)` passes (latency follow-up).
 
 ### D-033 Cases that need the model and data run in a live suite
 - **Decision:** cases carry `suite = "ci"` (the default) or `"live"`.
@@ -360,7 +366,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Amended (milestone 7, D-040):** six routes, one per question: `data-agent`, `policy-agent`, `data-and-policy`, `action-agent`, `approvals` and `out_of_scope`. A two-field plan (`route` plus an agent list) and policy examples placed inside the approvals line both sent policy questions to approvals in the gate. The single-choice shape fixed that.
 
 ### D-036 The policy agent reads every clause the user may read, not the top few
-- **Decision:** per question, the policy agent loads every clause the caller's groups may read (46 clauses, about 5,000 tokens) and the model answers from them, citing clause IDs. Code keeps only citations of clauses it handed the model (brackets and stray spaces stripped, at most 12) and sets the refusal: `no_data` when no clause covers the question, or when an answer cites nothing the caller may read.
+- **Decision:** per question, the policy agent loads every clause the caller's groups may read (managers 37 or 42 of the 46, the director all 46; the 46 come to about 6,900 characters as the prompt lists them, and a North manager's call measured about 2,080 input tokens in traces, rules and question included) and the model answers from them, citing clause IDs. Code keeps only citations of clauses it handed the model (brackets and stray spaces stripped, at most 12) and sets the refusal: `no_data` when no clause covers the question, or when an answer cites nothing the caller may read.
 - **Why:** retrieval can't miss a relevant clause, so it can't turn into a false "no policy covers that". The security property is the same group filter.
 - **Revisit when** the corpus outgrows the prompt (about 200 clauses): hybrid and semantic search (D-009). Semantic ranker is available on Free in France Central.
 - **Amended (latency fixes, D-044):** a rule that a "what should I do" question also gets the clauses that limit or approve the action (price-change limits and who approves). Reasoning effort stays medium: at low, the answer left out the Tier B limit (PP-04 §3.2) in the gate, before and after that rule.
@@ -386,7 +392,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - **Role and region** come from the token's `groups` claim (the D-037 pattern, `groupMembershipClaims` on the proposals-api app), mapped by `REGION_GROUPS`: north, center, south and directors, four distinct group IDs.
   - **Tier and current price** come from Azure SQL, read as the user (on-behalf-of, row-level security). A draft request can't carry either.
   - **The percent** is exact `Decimal` arithmetic. The approver needed is decided once, at draft time, and stored.
-  - **Two caller allow-lists in one service:** drafts accept only the action agent's app; listing and decisions accept only apps people use (the CLI now, the web app at milestone 8). These are two instances of the shared token check, not a second check.
+  - **Two caller allow-lists in one service:** drafts accept only the action agent's app; listing and decisions accept only apps people use (the web app and the CLI). These are two instances of the shared token check, not a second check.
 - **Conservative where checks are missing:**
   - every price cut needs the director (PP-04 §3.5's margin-floor check needs PP-06 data);
   - every fresh-produce increase (tomatoes, potatoes, onions, oranges) needs the director under PP-04 §3.4, without the tier caps §3.4 lifts (its price index ≤ 105 isn't checked).
@@ -396,8 +402,8 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Known limits:**
   - approval changes the proposal's status, not the database's prices;
   - the price is the one at draft time;
-  - the proposer is stored as an object ID;
-  - **policy checks proposals-api doesn't make:** PP-04 §2.2 (one increase per product and region in 30 days), §2.3 (a reason code), and §3.1's price index ≤ 102 for Tier A. The person approving checks these.
+  - the proposer is stored as an object ID and isn't checked at decision time: any manager of the region may approve a manager-level draft, their own included (D-012);
+  - **policy checks proposals-api doesn't make:** PP-04 §2.2 (one increase per product and region in 30 days), §2.3 (a reason code), §3.1's price index ≤ 102 for Tier A, and PP-07's Ramadan rules (§2: no Tier A increase even with the director; §3: dates and Tier C at most +5%, with the director). The person approving checks these.
 - **Why:** who may approve is an authorization decision, so `CLAUDE.md` allows it only from the validated token and data the service reads itself, never from a model or a request body.
 
 ### D-040 Plan, then call: one agent passes through, several are composed and number-checked
@@ -562,3 +568,8 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - `deploy.sh` needs `gh` signed in (the GitHub IDs and, for a new app, `main`'s commit);
   - the deploy action prints the environment's name and location (no IDs). It's old code forced onto a newer Node; if that stops working, one `az containerapp update` step replaces it;
   - the CSP is checked by the deploy's smoke, not yet in a browser.
+- **Fixed after the final review (2026-11-28):**
+  - infra's CI builds the Bicep and runs the script tests again, in its own `check.yml`: the baseline owns `ci.yml` and had overwritten that job;
+  - every action is pinned to an exact release tag (`actions/checkout` v7.0.1 and the four Docker actions too), the deploy action to its commit SHA;
+  - the evals gate installs the service from the caller's GitHub organization (`GITHUB_REPOSITORY_OWNER`) and checks out that organization's `evals` (D-026);
+  - web builds in a job that can't request an Azure token and hands the site to the deploy job as an artifact; the deploy job installs the pinned SWA CLI with install scripts off, so no dependency's code runs next to the token.

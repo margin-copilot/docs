@@ -16,7 +16,8 @@
 - Tags: orchestrator `v0.9.2` stays on its first commit, whose lint run failed on a test comment (same code). `v0.9.3` adds "a blank `STREAM_SHUTDOWN_GRACE_SECONDS` means the default", and evals pins it. Web `v0.3.0` was tagged on an incomplete commit (a failed `git add`); `v0.3.1` holds the full change. Neither old tag was moved: no force push.
 - Web's smoke reads the site's hostname with `az staticwebapp show` after signing in, instead of a new secret. Two `@emnapi` entries were added to web's lock file (`npm ci` had failed on Linux).
 - The gate's first run got 48/54: six cases never connected, because the laptop's network failed in bursts. The live runner now retries only a connection that never opened (D-033), and the gate restarted from run 1.
-- Task 8's baseline replaced infra's `ci.yml`, which dropped the Bicep build and script tests Task 2 had added there (found in the final review; to be restored as a separate `check.yml`).
+- Task 8's baseline replaced infra's `ci.yml`, which dropped the Bicep build and script tests Task 2 had added there (found in the final review). They're restored as a separate `check.yml`, which the baseline doesn't touch; its runs pass.
+- Final-review fixes (2026-11-28): every action pinned to an exact release tag (`actions/checkout` v7.0.1, `docker/setup-buildx-action` v4.4.1, `docker/login-action` v4.8.0, `docker/metadata-action` v6.2.0, `docker/build-push-action` v7.4.0), the baseline included; the evals gate installs from the caller's GitHub organization; web builds in a job without the Azure token and deploys without install scripts (D-046).
 - The owner skipped Task 7 Step 6 (the browser look): the CSP is checked by the deploy's smoke, not yet in a browser.
 - Budget (owner, 2026-11-27): the $200 free credit, until it runs out or the trial ends, replaces $20 (D-024).
 
@@ -64,7 +65,7 @@
 ## Cost
 
 - **Azure:** nothing new that bills. Six managed identities, six federated credentials, six role assignments: free. A deploy runs a second revision until the old one stops (at most 4 minutes for the orchestrator), inside the Container Apps free grant.
-- **GitHub:** Actions on public repos are free; infra's CI (Bicep build and shell tests, about 1 minute a run) uses its $12 monthly included credit.
+- **GitHub:** Actions on public repos are free; infra's CI (`check.yml`: Bicep build and shell tests, about 1 minute a run) uses its $12 monthly included credit.
 - **Model calls:** the gate's three live runs, about $0.65.
 
 ## Decisions in this plan (for the owner's review)
@@ -79,7 +80,7 @@
    - "Container Apps Contributor" on its app only; web gets "Contributor" on the Static Web App only, to read its deployment token at deploy time.
    - Created in Bicep: a federated credential on a managed identity needs no Graph call, unlike D-027's app registrations.
    - **Rejected:** one identity for every repo (one compromised repo could redeploy every app).
-3. **Infra deploys from the laptop**, with the owner's `az` sign-in. An infra deploy assigns roles, so doing it from GitHub would need an Owner-level identity in CI. infra's CI builds the Bicep and runs the script tests.
+3. **Infra deploys from the laptop**, with the owner's `az` sign-in. An infra deploy assigns roles, so doing it from GitHub would need an Owner-level identity in CI. infra's CI (`check.yml`) builds the Bicep and runs the script tests.
 4. **IDs go in GitHub secrets, not variables:** tenant, subscription and client IDs aren't credentials, but a public repo's logs are public, and secrets are masked in them.
 5. **Single revision mode stays,** with a TCP readiness probe on port 8000: a new revision gets traffic only once ready. **Rejected:** multiple revisions with a 0% label, because the agents' internal ingress can't be reached from GitHub to test the label.
 6. **Stop grace** (`terminationGracePeriodSeconds`): orchestrator 240 s (the turn limit is 230 s) with its stream grace at 235 s; the agents 120 s; proposals-api the default 30 s. A deploy no longer cuts a long streamed turn.
