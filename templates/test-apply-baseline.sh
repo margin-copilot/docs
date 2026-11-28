@@ -14,6 +14,8 @@ grep -qx '.env' "$ws/web/.gitignore" || { echo "FAIL: baseline .gitignore lines 
 grep -q 'Margin Copilot: data-agent' "$ws/data-agent/README.md" || { echo "FAIL: missing README not created"; fail=1; }
 grep -q 'example-org/docs' "$ws/data-agent/README.md" || { echo "FAIL: GITHUB_ORG not used in README links"; fail=1; }
 grep -q '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_' "$ws/web/.github/workflows/ci.yml" || { echo "FAIL: ci.yml lacks the pinned gitleaks hash"; fail=1; }
+grep -q 'uses: actions/checkout@v7.0.1$' "$ws/web/.github/workflows/ci.yml" || { echo "FAIL: ci.yml checkout is not pinned to v7.0.1"; fail=1; }
+grep -Eq 'uses: [^ ]+@v[0-9]+$' "$ws/web/.github/workflows/ci.yml" && { echo "FAIL: ci.yml uses a moving major tag"; fail=1; }
 grep -q 'checksums.txt' "$ws/web/.github/workflows/ci.yml" && { echo "FAIL: ci.yml still downloads checksums.txt"; fail=1; }
 GITHUB_ORG=example-org "$script" "$ws" >/dev/null
 [ "$(grep -cx '.env' "$ws/web/.gitignore")" = 1 ] || { echo "FAIL: second run duplicated .gitignore lines"; fail=1; }
