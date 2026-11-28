@@ -157,7 +157,7 @@ All apps share one Container Apps environment with peer-to-peer encryption on. O
   - web's identity: "Contributor" on the Static Web App only, to read its deployment token;
   - no role at resource-group or subscription scope, and no role on data (SQL, Storage, AI Search, Foundry).
 - **What a compromised repo could do:** change its own app, which runs as that app's own identity with its own roles. That's what a deploy is. The same role also lets it change that app's ingress and scale or delete it; web's identity can change the Static Web App's plan (billing), delete it or reset its deployment token. It can't reach another app or give its app another identity (that needs a role on the identity), and every request still passes the token checks above.
-- **No dependency code next to web's token:** web builds in a job that can't request an Azure token and passes the site on as an artifact; the deploy job installs the pinned SWA CLI with install scripts off before it signs in.
+- **No install script next to web's token:** web builds in a job that can't request an Azure token and passes the site on as an artifact; the deploy job installs the pinned SWA CLI with install scripts off, so the only npm code that runs after sign-in is that CLI with its locked dependencies (it downloads and runs Microsoft's deploy client).
 - **What CI can't do:**
   - get an Azure token from a branch, a pull request or a fork: the deploy job runs only on a push to `main`, and Entra refuses any other subject (AADSTS700213, shown live);
   - sign in as a test user (MFA, D-019): the gate before a deploy is the CI suite on fakes, and the smoke after it needs no user token;

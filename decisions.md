@@ -572,4 +572,4 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - infra's CI builds the Bicep and runs the script tests again, in its own `check.yml`: the baseline owns `ci.yml` and had overwritten that job;
   - every action is pinned to an exact release tag (`actions/checkout` v7.0.1 and the four Docker actions too), the deploy action to its commit SHA;
   - the evals gate installs the service from the caller's GitHub organization (`GITHUB_REPOSITORY_OWNER`) and checks out that organization's `evals` (D-026);
-  - web builds in a job that can't request an Azure token and hands the site to the deploy job as an artifact; the deploy job installs the pinned SWA CLI with install scripts off, so no dependency's code runs next to the token.
+  - web builds in a job that can't request an Azure token and hands the site to the deploy job as an artifact; the deploy job installs the pinned SWA CLI with install scripts off, so no install script runs next to the token; the only npm code that does is that CLI with its locked dependencies (it downloads and runs Microsoft's deploy client).
