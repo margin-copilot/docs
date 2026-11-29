@@ -597,7 +597,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
     - data-agent `POST /tools/margin` and `POST /tools/margin-change` (D-032): the tested queries, as the shared contracts, with the refusal label set by code from the regions the database shows the user;
     - proposals-api `POST /rules/check` (D-039): the draft's rules without the draft, for the percent asked. Role and region come from the token; tier and price are read as the user. Nothing is stored.
   - **Fixed sentences** (`domain/templates.py`):
-    - **Where numbers and policy text come from:** numbers only from the tool's reply or the question. Policy text only from `CLAUSES`, a static copy of PP-03 §2.3 and PP-04 §2.2, §2.3, §3.1–3.4 and §5 (all `audience: all`), and from the tier rule proposals-api names.
+    - **Where numbers and policy text come from:** numbers only from the tool's reply or the question. Policy text only from `CLAUSES`, an abridged static copy of PP-03 §2.3 and PP-04 §2.2, §2.3, §3.1–3.4 and §5 (all `audience: all`), and from the tier rule proposals-api names.
     - **What (b) shows:**
       - the figure for both months;
       - the three products that moved most;
@@ -619,7 +619,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
     - **Orchestrator:** `FAST_LANE` `on|off` (off when unset; anything else fails at start), with `PROPOSALS_API_URL` and `PROPOSALS_API_SCOPE` required when it's on; `FAST_TOOL_TIMEOUT_SECONDS`, above 0.
     - **Infra:** sets `on`, gives proposals-api `RULES_CALLERS` (the orchestrator's app), and grants the orchestrator consent for proposals-api's scope.
     - **Rollback:** `off` in Bicep, or `az containerapp update --set-env-vars FAST_LANE=off` in a hurry. Shown live: the new revision took the slow path at once.
-  - **Warm-up (D-044):** `/warm` also sends proposals-api a fixed `/rules/check` with the user's OBO token (an unknown product, a 404 never read), so a first "Can I raise" after sign-in meets a running container.
+  - **Warm-up (D-044):** `/warm` also sends proposals-api a fixed `/rules/check` with the user's OBO token (product `warm-up` in the North; the reply is never read: 404, no such product, for a user whose token covers the North, and 200 `no_access` for the South and Center managers), so a first "Can I raise" after sign-in meets a running container.
   - **The data agent's Ramadan average** (D-032's note): `SUM(units) * 1.0 / COUNT(*)`, which the SQL guard accepts.
 - **Why:**
   - The owner asked for answers in 2–3 s.
@@ -632,10 +632,10 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - **403 for a rules check on another region:** that's a read the user may ask for. A 403 would count in security-signals (D-043) and force a slow fallback. A token without a pricing role keeps its 403.
   - **A longer deadline for cold containers:** the slow path waits for the same container, and a database resume would hold the turn 65–215 s.
 - **Known limits:**
-  - `CLAUSES` copies the policy text, as `rules.py` does (D-039): a policy change means changing both. PP-04 §5's quoted text names PP-04 §3, which isn't in `citations`.
+  - `CLAUSES` copies the policy text, as `rules.py` does (D-039): a policy change means changing both. The copy is abridged: PP-04 §5 leaves out "Regional supplier terms in PP-05 apply on top" and PP-04 §2.3 leaves out "from PP-01 §5", so neither names a policy outside the three. PP-04 §5's quoted text names PP-04 §3, which isn't in `citations`.
   - Follow-ups always take the LLM path, so condensing stays the model's job.
   - **Cold containers:** the agents and proposals-api scale to zero after 5 idle minutes and take 30–55 s to start. That's past the 10 s deadline, so the turn falls back and then waits for the same container: about 10 s slower than without the lane. The warm-up at sign-in covers the first minutes after it. A token exchange stuck past the deadline finishes in the background.
-  - A user without a pricing role gets one 403 from the warm-up's rules check at each sign-in. Every test persona has a pricing role.
+  - A user without a pricing role gets one 403 from the warm-up's rules check at each sign-in, and security-signals counts it: the alert watches proposals-api's 401/403 on `/rules/check` as on `/proposals` and `/drafts`. Every test persona has a pricing role.
   - The answers are checked for numbers no tool gave by a test, not at run time (D-011).
 - **Result:**
   - **Warm,** as north.mgr, streamed, three runs each, with one `step fast` then `done` and no model call:
@@ -650,4 +650,5 @@ One entry per decision: what, why, what was rejected, and what would make us rev
     - Then G-D01, G-D02, A-22 and G-D03, 4/4 streamed and as JSON on v0.10.2, all fast at $0.
 
     The full three-run gate runs at the end of milestone 11.
+  - **Evals notice a silent fallback:** every fast case also passes on the slow path, so G-D01, G-D03, G-P01, A-10 and A-22 carry `expect.fast`. On the streamed path (how the gate runs) such a case must show exactly one step, `fast`. A case that fell back is asked once more, because a container that scaled to zero falls back with the right answer and the first call wakes it; it fails only when both answers took the slow path, and both are judged. The JSON body can't tell the paths apart, so a JSON run skips the check and says so. The data agent's tests also check that each tool query selects exactly its contract's fields, the regression that once sent every dairy "why" to the slow path unnoticed.
   - **Rollback drill:** `FAST_LANE=off` gave the slow path at once (route, then the data agent; 8.6–12.7 s). Back `on`, the fast lane answered again (0.69–1.39 s). The infra what-if then showed no change.
