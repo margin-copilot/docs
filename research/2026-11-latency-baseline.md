@@ -107,3 +107,23 @@ After-the-fixes figures in brackets. A one-agent turn sends no separate reply: i
 - **The demo's full answer:** median 35.8 s, from 44.3 s. The data agent's span is about 4–5 s shorter with the queries at once. The composer was also shorter on these three runs (6,200–7,400 output tokens against 6,900–8,200 before); that varies run to run, so three runs don't show the 40 s target as met for good.
 - **The ingress doesn't buffer:** each event reached the client as the orchestrator wrote it.
 - **The live suite** (54 cases): three streamed runs at 15.4–16.2 s and $0.0039–0.0041 a question on average, p95 42.7 s, slowest turn 64.7 s (G-A02); one JSON run at 15.5 s.
+
+## Fast lane (2026-11-29)
+
+Same three questions, same persona, warm, on orchestrator `v0.10.2`, data-agent `v0.5.0` and proposals-api `v0.4.0` (D-047). Each is answered before the router from a tool run as the user, worded by fixed sentences, with no model call. Client times are from the stream; spans come from the traces.
+
+| Question | Runs | First step | Done | `orchestrator.fast` span | Tool call |
+|---|---|---|---|---|---|
+| "Why did dairy margin drop in the North in October 2026?" | 3 | 0.15–0.18 s | 1.05–1.35 s (35.3–40.2) | 0.89–1.13 s | `margin-change` 0.72–0.88 s |
+| "What was dairy margin in the North in October 2026?" | 3 | 0.14–0.18 s | 0.74–1.01 s (8.0–8.8) | 0.59–0.78 s | `margin` 0.45–0.53 s |
+| "Can I raise UHT milk 1 L by 3.6% in the North?" | 3 | 0.13–0.17 s | 0.71–0.92 s (16.7–17.0) | 0.53–0.74 s | `rules/check` 0.36–0.50 s |
+
+Streaming figures in brackets.
+
+- **Under 3 s, every time:** one `step fast`, then `done`. A fast turn costs no model tokens. The rest of the span is the OBO exchange, about 0.2 s.
+- **The first version fell back on every dairy "why"** (32.4–41.4 s, the slow path plus about 0.85 s for the attempt). Dairy has 6–7 supplier cost rows a month, over the first cap of five rows. v0.10.2 shows the three largest, and the times above are v0.10.2's.
+- **Cold containers still cost the slow path.** The agents and proposals-api scale to zero after 5 idle minutes and take 30–55 s to start, past the 10 s fast-tool deadline:
+  - the first question after idle took 95.1 s (the data agent and the database waking);
+  - a raise with proposals-api cold took 28.5 s and 56.6 s;
+  - right after the sign-in warm-up, which now wakes proposals-api too, a raise took 0.91 s.
+- **Rollback:** with `FAST_LANE=off` the margin question took the slow path again (route, then the data agent; 8.6–12.7 s); back on, 0.69–1.39 s.

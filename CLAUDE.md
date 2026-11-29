@@ -17,10 +17,11 @@ The master copy of this file is `docs/CLAUDE.md` (the docs repo). The workspace 
 ```
 Browser: web SPA (Static Web Apps, MSAL sign-in)
   → orchestrator-agent   [Container App, external ingress]   chat API; the router plans: one agent passes through, two are composed and number-checked (D-040); conversations under the owner's oid (D-041)
+      fast lane first (D-047): a margin, a "why" or a "Can I raise" question answered from data-agent /tools/* or proposals-api /rules/check, as the user, with fixed sentences and no model; anything else, or any failure, takes the router
       ─A2A→ data-agent   [internal]  run_sql → Azure SQL free-offer database (T-SQL RLS, user's OBO token)
       ─A2A→ policy-agent [internal]  reads the clauses the caller's groups may read → AI Search Free (D-036)
       ─A2A→ action-agent [internal]  extracts the draft; code sends it to proposals-api (PENDING drafts only, D-038)
-  → proposals-api        [Container App, external ingress]   no LLM; drafts from the action agent only; list / approve / reject for people; Table Storage (D-039)
+  → proposals-api        [Container App, external ingress]   no LLM; drafts from the action agent only; rules checks from the orchestrator only (D-047); list / approve / reject for people; Table Storage (D-039)
 Every service: Entra token check on every request, OBO exchange per hop, OTel traces to App Insights (keyless, no content; D-043).
 Models: Foundry (gpt-5-mini; no embedding model is deployed or used). Region: France Central.
 ```

@@ -50,6 +50,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 | D-044 | Answer speed: one tool for "why" questions, wake at sign-in | 2026-11-24 |
 | D-045 | Streaming progress: steps and the data agent's reply as they happen; the composed part whole, after its check | 2026-11-24 |
 | D-046 | Deploys: one Bicep deployment, a deploy identity per repo through GitHub OIDC; evals gate before, smoke after | 2026-11-27 |
+| D-047 | Fast lane: three question shapes answered from code, as the user, before the router | 2026-11-29 |
 
 ---
 
@@ -125,6 +126,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Rule:** every number in an answer comes from a tool call in the current turn.
 - **Revisit if:** we need exact control over retention, in which case we'd write our own `HistoryProvider`.
 - **Amended (milestone 7, D-041):** history lives in our own Table Storage table under the owner's oid, not in Foundry. The number rule is enforced in code for composed answers (D-040).
+- **Amended (D-047):** a fast-lane answer's numbers come only from its tool reply, the question or a quoted clause. A test checks this with the same `domain/grounding.py` check over fixture answers, not at run time: the sentences are fixed, so the test covers what they can say.
 
 ### D-012 Approval rules
 - **Decision:** proposals-api decides who can approve: a manager can approve their own Tier B drafts up to +4% and Tier C up to +8%; the pricing director approves everything else and every Tier A change. Region and role come from the token.
@@ -247,6 +249,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
     - D-012 approval boundaries (e.g. 4.0% vs 4.1% on Tier B) are tested in proposals-api.
     - A conversation-resume hijack case (D-011) is added once conversation IDs exist (milestone 7).
 - **Amended (D-045):** the same `POST /chat` with `Accept: text/event-stream` streams the turn: `step` and `lead` events, then `done` with exactly the JSON body above, or `error` with the message and status the JSON reply would have had. Without that header the response is the JSON above, unchanged. `run_cases.py --stream` judges `done` the same way and checks the events' order.
+- **Amended (D-047):** on a fast turn `agents` is `["data-agent"]` for a margin or "why" question and `["proposals-api"]` for "Can I raise", and a stream sends `step fast`, then `done`. G-P01 checks the answer (the 4% limit and three clauses), not which service gave it: the fast lane and the policy agent both meet it.
 
 ### D-030 Plain-Python generator
 - **Decision:** The `data` repo generates the dataset in plain Python (seed 42) and loads it with `mssql-python`, not with PySpark.
@@ -328,6 +331,10 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - Model answers drift between runs, so every milestone re-runs its live gate.
 - **Amended (latency fixes, D-044):** a third tested tool, `margin_change(before_start, before_end, after_start, after_end, region, category)` (both required: one category in one region, no store filter), answers "why did margin change" in one call: the figure for both periods, the products that moved most, and the supplier cost changes, promotions (depth and supplier funding) and price changes behind them, each computed by a parameterized query. It rejects periods that overlap or run backwards, and unknown regions or categories, with a reason the model can act on. A cost or price change dated the first day of the "before" period is left out: it's in force in both periods. The model is told the tool's scope: one call per region asked about, and a store's figures from `run_sql` (in the final review a store question got the North's figures as the store's). A rule asks the model to check once more (the product's key words, the whole month) before saying nothing is recorded. Code drops answer lines that start with `regions_asked` or `found_data`: the model sometimes wrote its reported facts into the answer too. Reasoning effort stays medium: at low, it twice said a recorded price change wasn't recorded and once computed a ratio wrong. Ramadan averages count the rows on record, `SUM(units) / COUNT(*)`, never calendar days: dividing 2026's units by 335 days, when the data ends on 31 Oct 2026, made every ratio 1.22 times too high in 4 of 10 live asks. That had passed the gate since milestone 5; the case now rejects it.
   - **Note (2026-11-28):** the prompt's `SUM(units) / COUNT(*)` divides two whole numbers, the form the SQL guard rejects because T-SQL truncates it, so the model rewrites the query after the guard's reason: one extra round trip. `SUM(units) * 1.0 / COUNT(*)` passes (latency follow-up).
+- **Amended (fast lane, D-047):**
+  - **Two routes for the orchestrator, no model:** `POST /tools/margin` and `POST /tools/margin-change` run the `margin` and `margin_change` queries and the region query at once, as the caller, and return the shared `MarginResult` and `MarginChangeResult`. The label is set by code (`refusal_for`, D-013). Errors: 400 for a body that breaks the contract, 413 over 4,096 bytes, 502 for a database failure or rows the contract can't carry (over 50 in a section, a period with no margin), 500 when the token exchange fails. The allow-list is the orchestrator's, as for A2A.
+  - **`margin_change`'s cost rows carry the product's tier,** in the tool reply and in the model's CSV, so a "why" answer can quote the right limit.
+  - **The 2026-11-28 note is resolved:** the prompt now says `SUM(units) * 1.0 / COUNT(*)`, the form the guard accepts, so the model no longer needs a rewrite round trip. G-D13 passed live (dates 2.2×, no 2.7).
 
 ### D-033 Cases that need the model and data run in a live suite
 - **Decision:** cases carry `suite = "ci"` (the default) or `"live"`.
@@ -405,6 +412,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - the proposer is stored as an object ID and isn't checked at decision time: any manager of the region may approve a manager-level draft, their own included (D-012);
   - **policy checks proposals-api doesn't make:** PP-04 §2.2 (one increase per product and region in 30 days), §2.3 (a reason code), §3.1's price index ≤ 102 for Tier A, and PP-07's Ramadan rules (§2: no Tier A increase even with the director; §3: dates and Tier C at most +5%, with the director). The person approving checks these.
 - **Why:** who may approve is an authorization decision, so `CLAUDE.md` allows it only from the validated token and data the service reads itself, never from a model or a request body.
+- **Amended (D-047):** `POST /rules/check` is the draft's logic without the draft, for the orchestrator's fast lane. It returns a verdict for the percent asked: 4.05% on Tier B needs the director, even though a draft's price rounds to +4.00%. `allowed` means this caller may apply it, `needs_director` that it's within the cap but over the caller's limit, and `not_allowed` that it's over the cap; the verdict also gives the tier's limits and the clause applied. Nothing is stored. Its allow-list is `RULES_CALLERS` (the orchestrator), a third instance of the shared check. A region outside the caller's token gets 200 with only `refusal: no_access`, decided before any lookup. A token without a pricing role gets 403, no visible price 404, several matches 409. `TIER_LIMITS` is the one table that drafts and checks both read.
 
 ### D-040 Plan, then call: one agent passes through, several are composed and number-checked
 - **Decision:** One gpt-5-mini call routes each question to one of six routes: `data-agent`, `policy-agent`, `data-and-policy`, `action-agent`, `approvals`, `out_of_scope`. Code calls the chosen agents concurrently over A2A, with OBO.
@@ -418,6 +426,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Why:** milestones 4–6's single-agent answers stay exactly as tested. A composed answer can't carry a number no agent gave (D-011), and drafts happen only when asked for.
 - **Rejected:** an orchestrator agent looping over tools. It would rewrite every answer, cost more tokens, and nothing in the cases needs its sequencing.
 - **Result:** the live gate passed 52/52 three runs in a row, after the calibration noted in D-035's amendment, and 53/53 again after the final-review fixes (with G-V01, a follow-up in the owner's own conversation).
+- **Amended (D-047):** with the fast lane on, a standalone question that fully matches one of its three shapes is answered before the router, which isn't called. A question it falls back on reaches the router as before.
 
 ### D-041 Our own conversation history in Table Storage, under the owner's oid
 - **Decision:**
@@ -504,6 +513,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - effort low in the data agent, the policy agent and the composer: the gate found false "not recorded" answers, a wrong ratio, a false "Allowed" verdict and a missing approval limit after one calibration each.
 - **Not yet:** streaming the answer. It changes the `/chat` contract, the A2A calls and the web app; it's the next step if answers still feel slow. Done as D-045, without changing the A2A calls.
 - **Result:** the live gate passed 54/54 three runs in a row on the final versions (average 16.6, 16.5 and 17.1 s and $0.0040–0.0042 a question, from 16.9 s and $0.0047). The warm demo question takes 44–48 s (median 44.3 s, from 60–88 s), missing the 40 s target: with the policy agent at low it took 33.8 s, but that failed the gate. It takes 5 model calls instead of 10, at about $0.016 instead of $0.028. Data-only questions take 9 s (from 10–11), policy-only 18–22 s (unchanged). After sign-in from a fully cold system (every app at zero, the database paused), the demo question took 48.1 s, against 167.5 s cold before: the warm-up hid the container starts and most of the database's resume (`research/2026-11-latency-baseline.md`). The chat-slow alert's target moved from 120 s to 75 s: the warm p95 is 44.8 s, and the slowest warm turn in the gate (79.7 s) was alone, while the rule needs two slow turns in 15 minutes. It fired once, on the wrong Ramadan answers (129–142 s) before data-agent v0.4.6.
+- **Amended (D-047):** the rejected router shortcut is answered by the fast lane, which skips the router, the agents' models and the composer for three question shapes and can't misroute: a question it doesn't fully match takes the LLM path. `/warm` also wakes proposals-api.
 
 ### D-045 Streaming progress: steps and the data agent's reply as they happen; the composed part whole, after its check
 - **Decision:**
@@ -527,6 +537,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Not yet:** a faster non-reasoning model for the composer (a new Foundry deployment, and a risk of wrong verdicts).
 - **Amended (D-046):** the stream grace is a setting, `STREAM_SHUTDOWN_GRACE_SECONDS` (orchestrator v0.9.2; blank means the default 25 s since v0.9.3). Infra sets 235 s, and Container Apps waits 240 s before stopping the orchestrator, so a deploy no longer cuts a long streamed turn (the turn limit is 230 s).
 - **Result:** the live gate passed 54/54 three streamed runs in a row (average 15.4, 15.8 and 16.2 s and $0.0039–0.0041 a question) and once as JSON (15.5 s). On the warm demo question the first step shows within 0.2 s, the data agent's reply at 15.6–21.0 s (median 19.2 s) and the full answer at 35.3–40.2 s (median 35.8 s, from 44.3 s). The data agent's span went from 18–23 s to 13–19 s with `margin_change`'s queries at once; the composer was also shorter on these three runs (fewer output tokens, which vary run to run). The Container Apps ingress passes each event as it's written (not documented; checked live). The final review found that a deploy cut every open stream at once; the fixes (a 25 s grace for open streams, the early reply hidden from screen readers because the answer repeats it, the data agent's facts stripped mid-line too, and a judge rule that fails any answer naming them) passed 54/54 three streamed runs in a row (15.3–17.4 s, $0.0040–0.0041 a question) and once as JSON (16.3 s).
+- **Amended (D-047):** the step names gain `fast`, sent first whenever the fast lane tries a question. A fast answer follows it with `done`; a fallback follows it with the usual steps. The web app shows its waiting text for it.
 
 ### D-046 Deploys: one Bicep deployment, a deploy identity per repo through GitHub OIDC; evals gate before, smoke after
 - **Decision:**
@@ -573,3 +584,70 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - every action is pinned to an exact release tag (`actions/checkout` v7.0.1 and the four Docker actions too), the deploy action to its commit SHA;
   - the evals gate installs the service from the caller's GitHub organization (`GITHUB_REPOSITORY_OWNER`) and checks out that organization's `evals` (D-026);
   - web builds in a job that can't request an Azure token and hands the site to the deploy job as an artifact; the deploy job installs the pinned SWA CLI with install scripts off, so no install script runs next to the token; the only npm code that does is that CLI with its locked dependencies (it downloads and runs Microsoft's deploy client).
+
+### D-047 Fast lane: three question shapes answered from code, as the user, before the router
+- **Decision:** with `FAST_LANE=on`, the orchestrator tries a fast lane before the router. A standalone question (no `conversation_id`) that fully matches one of three shapes gets its answer with no model call: code computes the figures as the user, and fixed sentences word them. Every other question takes the LLM path, unchanged.
+  - **The shapes** (`domain/fast_lane.py`):
+    - (a) a category's margin in a region for a month: "What was dairy margin in the North in October 2026?";
+    - (b) why a category's margin changed in a region, in a month (against the month before) or between two months;
+    - (c) "Can I raise <product> by <x>% in <region>?".
+
+    Each needs exactly one region word (`north`, `center`, `south`; not "Centre", a North store's name, D-013), a category from the shared `Category` Literal, and a month with its year. Anything else isn't a match and takes the LLM path: a follow-up, an extra clause, two questions, all regions, no percent, a cut, months backwards, 0% or over 100%. There's no product list: proposals-api resolves the product phrase as it resolves drafts.
+  - **The tools, run as the user,** each behind the shared token check and reached with an OBO token for that service:
+    - data-agent `POST /tools/margin` and `POST /tools/margin-change` (D-032): the tested queries, as the shared contracts, with the refusal label set by code from the regions the database shows the user;
+    - proposals-api `POST /rules/check` (D-039): the draft's rules without the draft, for the percent asked. Role and region come from the token; tier and price are read as the user. Nothing is stored.
+  - **Fixed sentences** (`domain/templates.py`):
+    - **Where numbers and policy text come from:** numbers only from the tool's reply or the question. Policy text only from `CLAUSES`, a static copy of PP-03 §2.3 and PP-04 §2.2, §2.3, §3.1–3.4 and §5 (all `audience: all`), and from the tier rule proposals-api names.
+    - **What (b) shows:**
+      - the figure for both months;
+      - the three products that moved most;
+      - the three largest cost changes and the three deepest promotions, then a sentence without figures when there were more;
+      - the price changes;
+      - the policy notes, which read every row: each unfunded promotion deeper than 20% under PP-03 §2.3, each cost increase under its tier's clause.
+    - **Another region:** a region outside the user's access gets `no_access` with no figure ("Your access doesn't include the South's sales data." or "…the South's prices.").
+  - **The contract (D-029):**
+    - `agents` is `["data-agent"]` for (a) and (b), `["proposals-api"]` for (c);
+    - citations are the clauses used;
+    - the turn is stored under the owner's oid (D-041);
+    - a stream sends `step fast`, then `done` (D-045).
+  - **Every failure falls back to the LLM path, never a 502:**
+    - **A tool failure:** a non-200 (data-agent 502 for rows the contract can't carry, 500 when its token exchange fails; proposals-api 403, 404, 409), a reply over 64,000 bytes or one that breaks the contract, a network error, a failed token exchange, or a call over its deadline, token exchange included (`FAST_TOOL_TIMEOUT_SECONDS`, default 10 s).
+    - **A reply the sentences don't cover:** a "why" with a month without sales (`no_data`), more than 5 price changes, a cost row without a previous cost, or a clause the sentences don't word (fresh produce, PP-04 §3.4, in (c)).
+
+    Unexpected exceptions (bugs) aren't caught. The span `orchestrator.fast` records the shape, and the reason for a fallback (`margin.fallback` `tool` or `template`), never any text. A stream then sends `fast` before the usual steps.
+  - **Settings:**
+    - **Orchestrator:** `FAST_LANE` `on|off` (off when unset; anything else fails at start), with `PROPOSALS_API_URL` and `PROPOSALS_API_SCOPE` required when it's on; `FAST_TOOL_TIMEOUT_SECONDS`, above 0.
+    - **Infra:** sets `on`, gives proposals-api `RULES_CALLERS` (the orchestrator's app), and grants the orchestrator consent for proposals-api's scope.
+    - **Rollback:** `off` in Bicep, or `az containerapp update --set-env-vars FAST_LANE=off` in a hurry. Shown live: the new revision took the slow path at once.
+  - **Warm-up (D-044):** `/warm` also sends proposals-api a fixed `/rules/check` with the user's OBO token (an unknown product, a 404 never read), so a first "Can I raise" after sign-in meets a running container.
+  - **The data agent's Ramadan average** (D-032's note): `SUM(units) * 1.0 / COUNT(*)`, which the SQL guard accepts.
+- **Why:**
+  - The owner asked for answers in 2–3 s.
+  - A warm turn was three reasoning-model stages in a row, 35–46 s for the demo question. gpt-5-mini takes about 2 s a call even without reasoning; everything else in a turn takes under a second.
+  - The three shapes are the common questions, and tested queries already computed their figures.
+- **Rejected:**
+  - **A router shortcut (D-044):** it saves about 2 s, and its rule can misroute. The fast lane skips the router, the agents' models and the composer, and it can't misroute: a question it doesn't fully match takes the LLM path.
+  - **A product list in the orchestrator** (a third copy of the catalog, which would drift), or one read at start (the orchestrator has no SQL access, and reading as itself is forbidden). Instead, proposals-api's 404 and 409 fall back.
+  - **A model to word the figures:** one call is the 2 s floor.
+  - **403 for a rules check on another region:** that's a read the user may ask for. A 403 would count in security-signals (D-043) and force a slow fallback. A token without a pricing role keeps its 403.
+  - **A longer deadline for cold containers:** the slow path waits for the same container, and a database resume would hold the turn 65–215 s.
+- **Known limits:**
+  - `CLAUSES` copies the policy text, as `rules.py` does (D-039): a policy change means changing both. PP-04 §5's quoted text names PP-04 §3, which isn't in `citations`.
+  - Follow-ups always take the LLM path, so condensing stays the model's job.
+  - **Cold containers:** the agents and proposals-api scale to zero after 5 idle minutes and take 30–55 s to start. That's past the 10 s deadline, so the turn falls back and then waits for the same container: about 10 s slower than without the lane. The warm-up at sign-in covers the first minutes after it. A token exchange stuck past the deadline finishes in the background.
+  - A user without a pricing role gets one 403 from the warm-up's rules check at each sign-in. Every test persona has a pricing role.
+  - The answers are checked for numbers no tool gave by a test, not at run time (D-011).
+- **Result:**
+  - **Warm,** as north.mgr, streamed, three runs each, with one `step fast` then `done` and no model call:
+    - margin: 0.74–1.01 s, from 8.0–8.8 s;
+    - "why": 1.05–1.35 s, from 35.3–40.2 s;
+    - "Can I raise": 0.71–0.92 s, from 16.7–17.0 s.
+
+    The `orchestrator.fast` span took 0.53–1.13 s: the tool call 0.36–0.88 s, the OBO exchange about 0.2 s.
+  - **From cold:** a raise right after the warm-up took 0.91 s. The first question after idle took 95.1 s (it fell back after 10.0 s while the data agent and the database woke). A raise while proposals-api was cold took 28.5 s and 56.6 s.
+  - **Live cases:**
+    - 11/11 streamed and 11/11 as JSON on orchestrator v0.10.1. There every dairy "why" still fell back: dairy has 6–7 cost rows a month, over the first cap of 5. v0.10.2 shows the three largest instead.
+    - Then G-D01, G-D02, A-22 and G-D03, 4/4 streamed and as JSON on v0.10.2, all fast at $0.
+
+    The full three-run gate runs at the end of milestone 11.
+  - **Rollback drill:** `FAST_LANE=off` gave the slow path at once (route, then the data agent; 8.6–12.7 s). Back `on`, the fast lane answered again (0.69–1.39 s). The infra what-if then showed no change.

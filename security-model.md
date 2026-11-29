@@ -83,7 +83,7 @@ Sales data lives in an Azure SQL free-offer database on an Entra-only server (no
 
 ## Proposals: drafts and approvals
 
-- **Agents only draft.** The action agent's app is on proposals-api's draft allow-list only. Listing, approving and rejecting accept only apps people use (the web app and the CLI). Each route group has its own instance of the shared token check, so an agent's token never reaches a decision.
+- **Agents only draft.** The action agent's app is on proposals-api's draft allow-list only. Listing, approving and rejecting accept only apps people use (the web app and the CLI). The orchestrator's app may only check rules (`/rules/check`, D-047), which creates nothing. Each route group has its own instance of the shared token check, so an agent's token never reaches a decision.
 - **Every fact behind a decision is verified by proposals-api (D-039):**
   - role and region come from the `groups` claim;
   - tier and current price come from Azure SQL, read as the user;
@@ -121,6 +121,18 @@ Sales data lives in an Azure SQL free-offer database on an Entra-only server (no
 - **The token stays in a header:** the web app reads the stream with `fetch` and the `Authorization` header, never the browser's `EventSource`, which would put the token in the URL.
 - **No new data:** `step` events carry only fixed stage names. `lead` is the data agent's reply after the shared contract's validation (at most 4,000 characters), the same text the final answer leads with; the web app shows it as text. The composed part appears only in `done`, after the number check.
 - **Errors:** an `error` event carries only the messages and statuses the JSON reply would have had. A 5xx-class failure marks the request failed in traces, without content.
+
+## Fast lane (D-047)
+
+- **The same token checks:** a fast question arrives at `/chat` and passes the orchestrator's check like any other. The tool routes sit behind each service's own shared check: the data agent's `/tools/margin` and `/tools/margin-change` accept the orchestrator, as its A2A route does. proposals-api's `/rules/check` has its own allow-list, `RULES_CALLERS` (the orchestrator), and an orchestrator token reaches nothing else there.
+- **OBO for both hops, SQL as the user:** the orchestrator exchanges the user's token for the data agent's or proposals-api's scope, and each service exchanges again for Azure SQL, where RLS filters every row. No service identity reads user data.
+- **The region in the question is a filter, never authorization:**
+  - the data tools set `no_access` from the regions the database shows the user;
+  - `/rules/check` takes role and region from the token's groups (D-039). A region the token doesn't cover gets 200 `refusal: no_access` before any lookup, so another region's tier and price are never read. A token without a pricing role gets 403.
+- **Replies are untrusted:** the orchestrator reads at most 64,000 bytes, validates the reply against the `shared` contract (no unknown fields, bounded numbers and lists), and falls back to the LLM path otherwise. Requests are capped at 4,096 bytes with no unknown fields.
+- **Only clauses everyone may read:** the fixed sentences quote only `audience: all` policies (PP-02, PP-03, PP-04), so a fast answer never carries a restricted clause. Numbers come only from the tool reply, the question or a quoted clause; a test checks every sentence shape for numbers no tool gave (D-011).
+- **No content in spans:** `orchestrator.fast` records the shape and why it fell back; tool calls log the service, status or error type only.
+- **The warm-up's check:** `/warm` sends proposals-api a fixed rules check with the user's OBO token. It reads nothing back and stores nothing.
 
 ## Conversations
 
