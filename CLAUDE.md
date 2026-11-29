@@ -45,6 +45,7 @@ All repos belong to the GitHub organization **margin-copilot** (`github.com/marg
 | evals | public | Golden + adversarial cases and runners |
 | docs | public | **Start here.** How the whole system works, decisions, security model, roadmap, run-it-yourself guide. Every service README links to it. |
 | infra | **private** | Bicep, parameter files, setup scripts. **Non-secret config only.** |
+| vault | **private** | The owner's Obsidian notes: milestone pages, repo pages, release notes, runbooks and the Learn section. No account values. |
 
 Docs rule: cross-cutting behavior (architecture, identity, decisions, guides) lives only in `docs`; a service README covers only that service (what it does, its contract, config names, run/test/deploy) and links to `docs`. A behavior change and its docs change ship together. Public docs use placeholders, never real tenant, subscription, app or resource IDs. Public repos are MIT licensed. Keep every file free of personal or career content; this is a personal project.
 
@@ -79,7 +80,7 @@ Pinned versions (checked 2026-11-16; re-check before pinning): a2a-sdk 1.3.0 (ke
 
 - One milestone at a time (`docs/roadmap.md`). Before a milestone, write an implementation plan in `docs/plans/` and get the owner's OK.
 - A milestone is done when its eval cases pass. Review the activated cases' wording against real answers, bump `CURRENT_MILESTONE` in `evals`, and tag any changed service so evals can pin it.
-- Keep the owner's local Obsidian vault (<workspace>/vault/, not versioned) current. At each milestone's end and with every contract or impactful change, update the milestone page, the affected repo pages, Home status and a new release note.
+- Keep the owner's Obsidian vault (<workspace>/vault/, the private `vault` repo) current, and commit and push it with each update. At each milestone's end and with every contract or impactful change, update the milestone page, the affected repo pages, Home status and a new release note.
 - Small, reviewable changes. After each change, summarize the diff and run the tests, and report results as they are.
 - Commit only when the owner asks; push only with explicit permission. A plan the owner approved covers the pushes it lists.
 - New decision or a reversed one: add an entry to `docs/decisions.md` in the same change.

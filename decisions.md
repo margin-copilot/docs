@@ -149,6 +149,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Decision:** Eleven repos in the GitHub organization `margin-copilot` (D-025): web, orchestrator, data-agent, policy-agent, action-agent, proposals-api, shared, data, evals, docs (public) and infra (private, non-secret config only). The docs repo was added by D-020.
 - **Why:** Owner's choice. Public service repos mean public images, so Container Apps pulls them without a registry secret.
 - **Cost of the choice:** contract changes span several PRs; `shared` is versioned by git tag.
+- **Update (2026-11-29):** a twelfth repo, `vault` (private), versions the owner's Obsidian notes, including the Learn section. It holds no code and no account values; its pre-commit gitleaks hook and CI secret scan follow the baseline.
 
 ### D-017 Hosting
 - **Decision:** Azure in France Central (Container Apps, Static Web Apps, Foundry, AI Search, Storage, Key Vault, App Insights); Microsoft Fabric for the lakehouse and Power BI; GitHub for code, CI/CD and container images (ghcr.io); local development on the owner's laptop.
