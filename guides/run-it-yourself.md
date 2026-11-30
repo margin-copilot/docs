@@ -98,10 +98,12 @@ cd ../evals
 ../infra/scripts/spike-env.sh > .env
 grep -E '^SQL_(SERVER|DATABASE)=' ../data/.env >> .env
 uv run live/ask.py north.mgr "What was dairy margin in the North in October 2026?"   # 21.3%
-uv run live/run_cases.py --stream                                                   # every live case
+uv run live/run_cases.py --stream                                                   # every live case but A-14
+uv run live/identity_hop.py && uv run live/rls_check.py                             # wrong-caller tokens; RLS bypass probes
+../infra/scripts/apps-check.sh                                                      # live allow-lists, ingress, encryption
 ```
 
-Each test user signs in through the browser once; later runs are silent. Then open the site, sign in as `north.mgr`, ask the same question, and open Approvals.
+Each test user signs in through the browser once; later runs are silent. A-14 needs the poisoned fixture TEST-01: index it with `uv run riad-data policies --with-fixtures` (in `data`), run `run_cases.py --stream --fixtures`, then remove it with a plain `uv run riad-data policies`; never leave it indexed (D-049). `identity_hop.py` sends 9 refused requests: a second run within 30 minutes trips the security-signals alert. Then open the site, sign in as `north.mgr`, ask the same question, and open Approvals.
 
 ## Tear down
 
