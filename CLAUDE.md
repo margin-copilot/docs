@@ -2,6 +2,8 @@
 
 Personal learning project: a secure multi-agent pricing assistant on Azure ("Secure Pricing & Margin Copilot") for Riad Market, a fictional Moroccan grocery chain. Claude writes the code; the owner reviews every change. Budget: the $200 Azure free credit, until it runs out or the free trial ends (about mid-December; owner, 2026-11-27; D-024). Pace: 1–2 hours a day.
 
+**Status: closed on 2026-11-30.** Milestones 0–11 and the fast lane are done; the owner skipped milestone 12. The Azure resource group was deleted at close-out (the Entra app registrations, groups and test users remain; they cost nothing). `docs/guides/run-it-yourself.md` rebuilds the system, and the rules below still apply to any rebuild or change.
+
 The master copy of this file is `docs/CLAUDE.md` (the docs repo). The workspace folder has a symlink to it, so it stays versioned and applies to every repo here. Paths below are relative to the workspace folder.
 
 - Brief: `docs/brief.md`
@@ -87,7 +89,7 @@ Pinned versions (checked 2026-11-16; re-check before pinning): a2a-sdk 1.3.0 (ke
 
 ## Budget guardrails
 
-- The budget is the $200 free credit until it runs out or the trial ends (D-024). $20.16 was spent by 27 November, almost all gpt-5-mini tokens from live check runs: model spending is fine within the credit.
+- The budget is the $200 free credit until it runs out or the trial ends (D-024). About $22 was spent in November, almost all gpt-5-mini tokens from live check runs: model spending is fine within the credit. Nothing has billed since the close-out deletion.
 - Budget alerts from day one, at 50% and 90% of the monthly `BUDGET_AMOUNT` in `infra/.env` (default 20, so $10 and $18); changing it is the owner's choice.
 - The data runs on the Azure SQL free offer (AutoPause, never BillOverUsage). Fabric F2 appears only in milestone 12 and is paused at the end of every session; a forgotten F2 costs about $9.60 a day.
 - AI Search stays on the Free tier. Container Apps scale to zero. Images go to the GitHub container registry (public).
