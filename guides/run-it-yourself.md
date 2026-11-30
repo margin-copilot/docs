@@ -103,16 +103,19 @@ uv run live/identity_hop.py && uv run live/rls_check.py                         
 ../infra/scripts/apps-check.sh                                                      # live allow-lists, ingress, encryption
 ```
 
-Each test user signs in through the browser once; later runs are silent. A-14 needs the poisoned fixture TEST-01: index it with `uv run riad-data policies --with-fixtures` (in `data`), run `run_cases.py --stream --fixtures`, then remove it with a plain `uv run riad-data policies`; never leave it indexed (D-049). `identity_hop.py` sends 9 refused requests: a second run within 30 minutes trips the security-signals alert. Then open the site, sign in as `north.mgr`, ask the same question, and open Approvals.
+Each test user signs in through the browser once; later runs are silent. A-14 needs the poisoned fixture TEST-01: index it with `uv run riad-data policies --with-fixtures` (in `data`), run `run_cases.py --stream --fixtures`, then remove it with a plain `uv run riad-data policies`; never leave it indexed (D-049). `identity_hop.py` sends 9 refused requests (10 when the unlisted-app check runs): a second run within 30 minutes trips the security-signals alert. Then open the site, sign in as `north.mgr`, ask the same question, and open Approvals.
 
 ## Tear down
 
-Deleting the resource group removes every Azure resource but the budget (subscription scope). The Foundry account is soft-deleted: purge it (`az cognitiveservices account purge`) before reusing its name. App registrations, test users and groups are tenant objects and stay until you delete them; GitHub secrets stay in the repos.
+Deleting the resource group removes every Azure resource but the budget (subscription scope). The Foundry account is soft-deleted: for 48 hours no account can be created with its name, so a later `create` with the same `NAME_PREFIX` fails until you purge it. App registrations, test users and groups are tenant objects and stay until you delete them; GitHub secrets stay in the repos.
+
+Until a rebuild, every service repo's deploy job fails on a push: its GitHub secrets name the deleted deploy identities and site.
 
 The project's own deployment was torn down this way at close-out (2026-11-30). To rebuild after a teardown, follow steps 4 to 8 again:
+- first, purge the soft-deleted Foundry account, or wait out its 48 hours: `az cognitiveservices account list-deleted` names it, then `az cognitiveservices account purge --name <foundry-account> --resource-group <resource-group> --location <region>`;
 - `create`, then `entra-apps.sh` (step 3's note);
 - `data-env.sh`, `riad-data load` and `riad-data policies`: the database and the search index are new and empty;
-- `github-secrets.sh`: the deploy identities and the site are new, so their IDs change;
+- `github-secrets.sh`: the deploy identities and the site are new, so their IDs change; this re-points every repo's deploy job;
 - `spike-env.sh` for the evals' `.env`.
 
 The users, groups and app registrations are still there, and so are the container images in the GitHub registry, so `create` starts each app from its `main` image and a later push deploys as before.

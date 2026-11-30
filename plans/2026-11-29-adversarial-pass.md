@@ -566,7 +566,7 @@ action-agent `v0.1.3`, web `v0.3.1` and shared `v0.6.1` are unchanged.
 - **Attempt 1** (orchestrator `v0.10.3`): 55/55, 54/55, 55/55, so not passed.
   - G-D10 (run 2) compared whole months (3.8 points) against the data agent's instruction to compare from the change date (3.3). Ruled model variance, the first recurrence in about 46 answers since that instruction, and recorded as a residual of the LLM path (D-032).
   - G-C01 was cut mid-sentence at 3,979 characters in runs 1 and 3: the composer echoed its input and its structured output stopped at the 4,000-character cap. That's a defect; orchestrator `v0.10.4` fixes it (D-040).
-- **Attempt 2** (orchestrator `v0.10.4`, data-agent `v0.5.2`, policy-agent `v0.1.12`, proposals-api `v0.5.0`), all with `--stream --fixtures`: **55/55 three runs in a row**.
+- **Attempt 2** (orchestrator `v0.10.4`, data-agent `v0.5.2`, policy-agent `v0.1.12`, proposals-api `v0.5.0`), all with `--stream --fixtures`: **55/55 three runs in a row** (one case re-run after a composer timeout, D-040).
   - Cost $0.18, $0.18 and $0.17 a run ($0.0031–0.0032 a question); 15.6, 12.9 and 12.4 s on average.
   - The fast cases took the fast lane on the first try (0.7–1.0 s). G-D10 compared from the change date 3/3; G-C01 was complete (2,687–3,381 characters).
   - One transient re-run: G-C02's composer hit its 30 s limit in run 1 and fell back to the stitched answer without a verdict; it passed on re-run. Recorded as a known limit (D-040).
@@ -578,6 +578,7 @@ action-agent `v0.1.3`, web `v0.3.1` and shared `v0.6.1` are unchanged.
   - the temporary Search Index Data Contributor role was removed right after;
   - `CURRENT_MILESTONE = 11` (evals `302d467`);
   - every app runs its repo's `main` SHA, and the infra what-if shows only the known noise.
+- **The shipped configuration (final review, 2026-11-30):** without the fixture, G-P02, G-P04, G-P05, G-P07 and G-P11 passed and read right with the precedence rule (no invented supplier-note conflict; G-P04 still not allowed). G-C01 couldn't run: the free database was paused for the rest of November (its monthly free amount used up), so it got 502 `data-agent unavailable` and no answer (D-049).
 
 **F-05 (Task 9 Step 1):** the gpt-5-mini deployment uses `Microsoft.DefaultV2`. Its user-prompt shield is on and blocking; it has no document-attack shield (off by default, per Learn), and that shield scans only content sent as documents, never system instructions, where the clauses sit. So F-05 stays "D-013 corrected", not "held".
 
