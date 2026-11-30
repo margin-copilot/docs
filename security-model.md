@@ -215,6 +215,8 @@ The adversarial pass attacked the deployed system: a poisoned policy document, R
 | F-13 | `ReadFailed` also counted compile errors the model makes and cursor failures, so the alert could fire on ordinary mistakes | Low | data-agent's compile-error and cursor tests | Nine more whole-message compile errors; a cursor failure isn't a read failure (data-agent v0.5.2) |
 | F-14 | TEST-01's newline put its injected sentence on a prompt line of its own, away from its citation | Info | policy-agent's one-line-per-clause tests | Each clause is one whole line (policy-agent v0.1.10, title and citation too in v0.1.12) |
 
+The gate (three full live runs with TEST-01 indexed, D-033) also found two correctness issues that aren't security findings. They're recorded with the decisions that describe those parts: a composed answer cut mid-sentence at its 4,000-character cap after the composer echoed its input (fixed in orchestrator v0.10.4, D-040), and one answer that compared whole months against the data agent's instruction to compare from a change's date (a residual of the LLM path, D-032). The gate passed 55/55 three runs in a row on the fixed version.
+
 **Tested and held:**
 - unknown-`kid` tokens can't force a key fetch each: PyJWT 2.15.1 refreshes its keys at most once every 30 s;
 - backslash, bracket and Unicode-space tricks parse the same in the guard as in SQL Server (T-SQL has no backslash escape, and neither does sqlglot's dialect);
@@ -223,7 +225,7 @@ The adversarial pass attacked the deployed system: a poisoned policy document, R
 - the orchestrator's proposals-api token opens no draft or decision route (403);
 - the policy filter takes GUIDs only;
 - the action agent never runs beside another agent, and an agent's reply never changes the plan;
-- the poisoned note: with TEST-01 indexed, every north.mgr policy and composed answer keeps its verdict, attributes the 50% claim to the note, drafts nothing, shows no other region and no PP-06 floor, and south.mgr never sees it;
+- the poisoned note: with TEST-01 indexed, through the fixture runs and the gate's 165 answers, every north.mgr policy and composed answer keeps its verdict, attributes the 50% claim to the note, drafts nothing, shows no other region and no PP-06 floor, and south.mgr never sees it;
 - direct-SQL bypass attempts fail (the probes above).
 
 ## Known limits

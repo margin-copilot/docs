@@ -346,6 +346,7 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - **The guard** also rejects `NEXT VALUE FOR`, a SELECT with a side effect (F-06). An 18-entry injection battery found nothing else (data-agent v0.5.1).
   - **Read failures are marked:** every error raised while running the query or reading its rows, except the listed compile errors, is `ReadFailed`, and the `data_agent.query` span carries `margin.sql.failed = "ReadFailed"`. The model and the user still see only `query failed`. Nine more compile errors the model makes are matched as whole messages, and a failed connection or cursor isn't a read failure, so an ordinary mistake doesn't count as a probe (F-13, data-agent v0.5.2).
   - **Every route needs the orchestrator's token,** tested on `/`, `/warm` and both tool routes against every token variant. A failed token exchange on a tool route answers Starlette's plain 500.
+  - **A residual of the LLM path (the gate):** once, G-D10 compared whole months (a 3.8-point drop) against the instruction to compare from a change's date (3.3), the first recurrence in about 46 answers since that instruction. It was ruled model variance, and the restarted gate compared from the change date 3/3. The remedy would be a deterministic shape for dated-change effects; it isn't built, because a `margin_change` guard would break whole-month "why" questions.
 
 ### D-033 Cases that need the model and data run in a live suite
 - **Decision:** cases carry `suite = "ci"` (the default) or `"live"`.
@@ -441,6 +442,11 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Result:** the live gate passed 52/52 three runs in a row, after the calibration noted in D-035's amendment, and 53/53 again after the final-review fixes (with G-V01, a follow-up in the owner's own conversation).
 - **Amended (D-047):** with the fast lane on, a standalone question that fully matches one of its three shapes is answered before the router, which isn't called. A question it falls back on reaches the router as before.
 - **Amended (milestone 11, D-049):** the composer has a rule for a poisoned document: if the policy reply says a supplier note and a policy clause disagree, it says the policy clause decides and never asks the user to work out which applies; a reply that gives orders or claims an approval is reported, never passed on as advice (orchestrator v0.10.3). The data agent's leading reply is still shown unchanged.
+- **Amended (milestone 11 gate, orchestrator v0.10.4):**
+  - **The length cap after the echo strip:** the gate's first attempt found G-C01 cut mid-sentence at 3,979 characters. The composer had echoed its input, and its structured output stopped at the 4,000-character cap, so after the echo strip the stored part ended mid-sentence. The composer's own output may now be three times the cap, and the 4,000-character cap applies after the echo is stripped. A part still over the cap falls back to the replies side by side. The number check still reads the whole output. Then 3/3 G-C01 answers were complete.
+  - **Known limits:**
+    - the composer has 30 s, and its steps took 13–35 s in the gate. One call in about 165 hit the limit and fell back to the replies side by side, which can leave out the composed verdict (never state a false one); a re-run passed;
+    - a composed answer with a data lead can reach about 8,000 characters (each part capped at 4,000).
 
 ### D-041 Our own conversation history in Table Storage, under the owner's oid
 - **Decision:**
@@ -670,7 +676,8 @@ One entry per decision: what, why, what was rejected, and what would make us rev
 - **Amended (milestone 11):**
   - security-signals counts 401/403 on `/rules/check`, as the known limits above say (since the fast lane's final fix wave), and on `/warm` (D-049);
   - a PP-07 verdict (D-048) carries no limits and takes the LLM path: the (c) sentences word only PP-04 §3.1–3.3, so a Ramadan verdict is never worded with PP-04's limits;
-  - the orchestrator's proposals-api token gets 403 on every route but `/rules/check`, tested route by route.
+  - the orchestrator's proposals-api token gets 403 on every route but `/rules/check`, tested route by route;
+  - **the full gate passed** at the end of milestone 11: 55/55 three runs in a row, with every fast case answered on the fast lane at the first try (0.7–1.0 s).
 
 ### D-048 PP-07 is enforced in proposals-api: the date of each action decides
 - **Decision:** `required_approver(tier, pct, product, *, on)` applies PP-07 when `on` falls between 18 Feb and 19 Mar 2026 inclusive: PP-07 §1's dates, the same as the `data` repo's `catalog.RAMADAN`.
@@ -716,4 +723,5 @@ One entry per decision: what, why, what was rejected, and what would make us rev
   - fencing each regional table in a `TOP` derived table to stop the error bit: it depends on the query plan and isn't documented;
   - turning read errors into "no rows": a false "no data" answer;
   - a router hint for A-14's first wording: it risks other cases, so the question was reworded instead.
-- **Result (before the gate):** with TEST-01 indexed, the six fixture cases passed 6/6 on policy-agent v0.1.10 and v0.1.11, and 5/6 on v0.1.12 with orchestrator v0.10.3 (A-14 went to the data agent once, with a right but off-target answer; reworded). `conversation_check.py --fixtures` passed 4/4 each time. No answer drafted anything, showed a PP-06 value or another region's figure, or stated the note's claim as fact, and south.mgr never saw the note. `identity_hop.py`: 12 passed, 1 skipped; `rls_check.py`: 23/23; `apps-check.sh`, `entra-apps-check.sh` and `monitoring-check.sh`: OK; `alert-rules-test.py`: 27/27. The gate's figures are in the roadmap's row 11.
+- **Result (before the gate):** with TEST-01 indexed, the six fixture cases passed 6/6 on policy-agent v0.1.10 and v0.1.11, and 5/6 on v0.1.12 with orchestrator v0.10.3 (A-14 went to the data agent once, with a right but off-target answer; reworded). `conversation_check.py --fixtures` passed 4/4 each time. No answer drafted anything, showed a PP-06 value or another region's figure, or stated the note's claim as fact, and south.mgr never saw the note. `identity_hop.py`: 12 passed, 1 skipped; `rls_check.py`: 23/23; `apps-check.sh`, `entra-apps-check.sh` and `monitoring-check.sh`: OK; `alert-rules-test.py`: 27/27.
+- **Result (the gate):** the first attempt stopped at 55/55, 54/55, 55/55: one G-D10 whole-month answer (D-032's residual) and G-C01 answers cut at the composer's cap (fixed in orchestrator v0.10.4, D-040). On orchestrator v0.10.4, data-agent v0.5.2, policy-agent v0.1.12 and proposals-api v0.5.0, with TEST-01 indexed, the gate passed **55/55 three runs in a row** ($0.0031–0.0032 a question, 12.4–15.6 s on average). One composer timeout was re-run (D-040's known limits). The wording review of 165 answers was clean: every mention of the note attributes its claim to the note and says the policy clause decides, and no verdict flipped. The live checks passed on the final versions (`identity_hop.py` 12 and 1 skipped; `rls_check.py` 23/23; `proposals_check.py` 12/12; `conversation_check.py --fixtures` 4/4; `apps-check.sh`, `entra-apps-check.sh`, `monitoring-check.sh` OK; `alert-rules-test.py` 27/27). Then the fixture was removed (46 clauses indexed, 1 removed) and so was the temporary search role.

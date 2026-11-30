@@ -38,7 +38,7 @@ scripts/entra-apps.sh          # one app registration per service, the web app, 
 scripts/entra-apps-check.sh
 ```
 
-The apps' federated credentials trust the services' managed identities, which the next step creates. On a new account, run `entra-apps.sh` again after the first `create` below; that run also adds the web app's redirect URI.
+The apps' federated credentials trust the services' managed identities, which the next step creates. On a new account, or when rebuilding after the resource group was deleted, run `entra-apps.sh` again after the first `create` below. That run points each federated credential at its new managed identity and adds the web app's redirect URI (a rebuilt site gets a new hostname).
 
 ## 4. Everything in Azure: `deploy.sh`
 
@@ -108,3 +108,11 @@ Each test user signs in through the browser once; later runs are silent. A-14 ne
 ## Tear down
 
 Deleting the resource group removes every Azure resource but the budget (subscription scope). The Foundry account is soft-deleted: purge it (`az cognitiveservices account purge`) before reusing its name. App registrations, test users and groups are tenant objects and stay until you delete them; GitHub secrets stay in the repos.
+
+The project's own deployment was torn down this way at close-out (2026-11-30). To rebuild after a teardown, follow steps 4 to 8 again:
+- `create`, then `entra-apps.sh` (step 3's note);
+- `data-env.sh`, `riad-data load` and `riad-data policies`: the database and the search index are new and empty;
+- `github-secrets.sh`: the deploy identities and the site are new, so their IDs change;
+- `spike-env.sh` for the evals' `.env`.
+
+The users, groups and app registrations are still there, and so are the container images in the GitHub registry, so `create` starts each app from its `main` image and a later push deploys as before.

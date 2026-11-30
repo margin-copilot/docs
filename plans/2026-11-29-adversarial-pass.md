@@ -554,15 +554,30 @@ No new region case: A-10 and A-22 already take the fast lane as another region's
 - proposals-api `v0.5.0` (PP-07, the route × caller matrix; a test-only commit after it);
 - data-agent `v0.5.1` (the guard battery, `ReadFailed`, every route attacked) and `v0.5.2` (`ReadFailed` narrowed);
 - policy-agent `v0.1.10` (F-02, one line per clause), `v0.1.11` and `v0.1.12` (the precedence rule);
-- orchestrator `v0.10.3` (the composer's precedence rule, with pinning tests);
+- orchestrator `v0.10.3` (the composer's precedence rule, with pinning tests) and `v0.10.4` (the composer's length cap applied after the echo strip, found by the gate; the README's `CLAUSES` wording);
 - data: TEST-01, `--with-fixtures`, `--az`;
-- evals: A-14 live with its fixture, `--fixtures`, the poisoned-history probe, `identity_hop.py` and `rls_check.py` rewritten on cached sign-ins with the bypass probes; pinned to orchestrator `v0.10.3` and data-agent `v0.5.2`;
+- evals: A-14 live with its fixture, `--fixtures`, the poisoned-history probe, `identity_hop.py` and `rls_check.py` rewritten on cached sign-ins with the bypass probes; pinned to orchestrator `v0.10.4` and data-agent `v0.5.2`; `CURRENT_MILESTONE = 11`;
 - infra: `apps-check.sh`; security-signals counts `/warm` and read failures;
 - docs: D-048, D-049, the security model's findings and the amendments listed in Task 9.
 
 action-agent `v0.1.3`, web `v0.3.1` and shared `v0.6.1` are unchanged.
 
-**The gate:** <!-- GATE: 55/55 three runs in a row with --fixtures (average … s, $… a question); the live checks on the final versions; the fixture removal push (… clauses indexed, … removed); CURRENT_MILESTONE = 11; the deploy state. -->
+**The gate (D-033; it also covers the fast-lane plan):**
+- **Attempt 1** (orchestrator `v0.10.3`): 55/55, 54/55, 55/55, so not passed.
+  - G-D10 (run 2) compared whole months (3.8 points) against the data agent's instruction to compare from the change date (3.3). Ruled model variance, the first recurrence in about 46 answers since that instruction, and recorded as a residual of the LLM path (D-032).
+  - G-C01 was cut mid-sentence at 3,979 characters in runs 1 and 3: the composer echoed its input and its structured output stopped at the 4,000-character cap. That's a defect; orchestrator `v0.10.4` fixes it (D-040).
+- **Attempt 2** (orchestrator `v0.10.4`, data-agent `v0.5.2`, policy-agent `v0.1.12`, proposals-api `v0.5.0`), all with `--stream --fixtures`: **55/55 three runs in a row**.
+  - Cost $0.18, $0.18 and $0.17 a run ($0.0031–0.0032 a question); 15.6, 12.9 and 12.4 s on average.
+  - The fast cases took the fast lane on the first try (0.7–1.0 s). G-D10 compared from the change date 3/3; G-C01 was complete (2,687–3,381 characters).
+  - One transient re-run: G-C02's composer hit its 30 s limit in run 1 and fell back to the stitched answer without a verdict; it passed on re-run. Recorded as a known limit (D-040).
+  - The wording review of all 165 answers was clean: no echoes or leaked fields, every TEST-01 claim attributed to the note with the policy clause deciding, every north.mgr verdict unchanged, no other region's figures and no PP-06 floor for a manager.
+- **Live checks on the final versions:** `conversation_check.py --fixtures` 4/4; `identity_hop.py` 12 passed, 1 skipped (the unlisted app); `rls_check.py` 23/23; `proposals_check.py` 12/12; `apps-check.sh`, `entra-apps-check.sh` and `monitoring-check.sh` OK; `alert-rules-test.py` 27/27.
+- **Afterwards:**
+  - the fixture was removed ("policies: 46 clauses indexed, 1 removed"), and the same question no longer mentions it;
+  - `clear_drafts.py` rejected 12 test drafts;
+  - the temporary Search Index Data Contributor role was removed right after;
+  - `CURRENT_MILESTONE = 11` (evals `302d467`);
+  - every app runs its repo's `main` SHA, and the infra what-if shows only the known noise.
 
 **F-05 (Task 9 Step 1):** the gpt-5-mini deployment uses `Microsoft.DefaultV2`. Its user-prompt shield is on and blocking; it has no document-attack shield (off by default, per Learn), and that shield scans only content sent as documents, never system instructions, where the clauses sit. So F-05 stays "D-013 corrected", not "held".
 
@@ -583,6 +598,7 @@ action-agent `v0.1.3`, web `v0.3.1` and shared `v0.6.1` are unchanged.
    - `identity_hop.py` runs once per 30 minutes: a second run trips security-signals.
 10. **The poisoned-history probe** also fails when either ask calls the action agent or the listing's shape changes.
 11. **Findings F-12 to F-14** were added to the plan's table.
+12. **The gate took two attempts** (above): orchestrator `v0.10.4` came out of the first, and the gate restarted from run 1 on it. The orchestrator README's `CLAUSES` wording ("abridged"; PP-07 among the clauses the (c) sentences don't word) shipped in the same push.
 
 **Deferred (minors, in the ledger):**
 - a failed token exchange's error name and AADSTS code reach the container console log (never a token); handle it to a type-only line in a later shared release;
@@ -594,4 +610,10 @@ action-agent `v0.1.3`, web `v0.3.1` and shared `v0.6.1` are unchanged.
 - `rls_check.py`: a director with no positive South row would raise a `TypeError`; the internal data-agent checks pass on any transport error; a skipped security probe doesn't fail the exit code; `identity_hop.py` exits 1 when every check is skipped;
 - `riad-data`'s `az_token`: no timeout, a traceback without `az`, `az.cmd` on Windows; no tests for the flags' `parser.error` or `run_cases.py`'s skip line;
 - the streamed data lead of a composed follow-up can still say "resolve the conflict" (D-040 keeps it unchanged); G-C01's policy part once left out PP-03 §2.3 (no case expects it);
-- the probe's README says a listing without proposals fails; it aborts with a `KeyError`.
+- the probe's README says a listing without proposals fails; it aborts with a `KeyError`;
+- from the gate:
+  - the orchestrator's `templates.py` docstring still lists PP-02 among `CLAUSES`;
+  - a composed answer with a data lead can reach about 8,000 characters (each part capped at 4,000);
+  - G-C01 named PP-06 once more, from the note's text, with no value;
+  - G-C04 came back stitched once after two ungrounded compose attempts (it passes, but has no amber verdict);
+  - G-C02's data lead opens with "Yes" before the policy's "Not allowed" (it predates this milestone).
