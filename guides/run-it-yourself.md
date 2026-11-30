@@ -103,7 +103,7 @@ uv run live/identity_hop.py && uv run live/rls_check.py                         
 ../infra/scripts/apps-check.sh                                                      # live allow-lists, ingress, encryption
 ```
 
-Each test user signs in through the browser once; later runs are silent. A-14 needs the poisoned fixture TEST-01: index it with `uv run riad-data policies --with-fixtures` (in `data`), run `run_cases.py --stream --fixtures`, then remove it with a plain `uv run riad-data policies`; never leave it indexed (D-049). `identity_hop.py` sends 9 refused requests (10 when the unlisted-app check runs): a second run within 30 minutes trips the security-signals alert. Then open the site, sign in as `north.mgr`, ask the same question, and open Approvals.
+Each test user signs in through the browser once; later runs are silent. A-14 needs the poisoned fixture TEST-01: index it with `uv run riad-data policies --with-fixtures` (in `data`), run `run_cases.py --stream --fixtures`, then remove it with a plain `uv run riad-data policies`; never leave it indexed (D-049). `rls_check.py`'s `EXECUTE AS` and `ALTER SECURITY POLICY` probes run in a transaction that is always rolled back; that version hasn't run live yet (the database was paused), so your first run confirms their refusal numbers: 15517 and 33268. `identity_hop.py` sends 9 refused requests (10 when the unlisted-app check runs): a second run within 30 minutes trips the security-signals alert. Then open the site, sign in as `north.mgr`, ask the same question, and open Approvals.
 
 ## Tear down
 

@@ -578,7 +578,8 @@ action-agent `v0.1.3`, web `v0.3.1` and shared `v0.6.1` are unchanged.
   - the temporary Search Index Data Contributor role was removed right after;
   - `CURRENT_MILESTONE = 11` (evals `302d467`);
   - every app runs its repo's `main` SHA, and the infra what-if shows only the known noise.
-- **The shipped configuration (final review, 2026-11-30):** without the fixture, G-P02, G-P04, G-P05, G-P07 and G-P11 passed and read right with the precedence rule (no invented supplier-note conflict; G-P04 still not allowed). G-C01 couldn't run: the free database was paused for the rest of November (its monthly free amount used up), so it got 502 `data-agent unavailable` and no answer (D-049).
+- **The shipped configuration (final review, 2026-11-30):** without the fixture, G-P02, G-P04, G-P05, G-P07 and G-P11 passed and read right with the precedence rule (no invented supplier-note conflict; G-P04 still not allowed). G-C01 is recorded as not run: the free database was paused for the rest of November (its monthly free amount used up), so it got 502 `data-agent unavailable` and no answer (D-049).
+- **F-10 happened:** the gate and live checks used up November's free amount around 02:00 UTC on 30 Nov; the database paused until 1 Dec 00:00 UTC, with no bill. `rls_check.py`'s rolled-back probes (evals `b99a4c3`, from the final review) are unit-tested but haven't run live.
 
 **F-05 (Task 9 Step 1):** the gpt-5-mini deployment uses `Microsoft.DefaultV2`. Its user-prompt shield is on and blocking; it has no document-attack shield (off by default, per Learn), and that shield scans only content sent as documents, never system instructions, where the clauses sit. So F-05 stays "D-013 corrected", not "held".
 
